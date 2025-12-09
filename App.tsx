@@ -9,6 +9,10 @@ import CultivarDetailScreen from './src/screens/CultivarDetailScreen';
 import CultivarFormScreen from './src/screens/CultivarFormScreen';
 import PlantFormScreen from './src/screens/PlantFormScreen';
 import GrowingInfoScreen from './src/screens/GrowingInfoScreen';
+import HarvestReviewScreen from './src/screens/HarvestReviewScreen';
+import GardenListScreen from './src/screens/GardenListScreen';
+import GardenSetupScreen from './src/screens/GardenSetupScreen';
+import GardenEditorScreen from './src/screens/GardenEditorScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -55,6 +59,28 @@ export default function App() {
               name="GrowingInfo"
               component={GrowingInfoScreen}
               options={{ title: 'Growing Information' }}
+            />
+            <Stack.Screen
+              name="HarvestReview"
+              component={HarvestReviewScreen}
+              options={{ title: 'Harvest Review' }}
+            />
+            <Stack.Screen
+              name="GardenList"
+              component={GardenListScreen}
+              options={{ title: 'Garden Layouts' }}
+            />
+            <Stack.Screen
+              name="GardenSetup"
+              component={GardenSetupScreen}
+              options={({ route }) => ({
+                title: route.params?.gardenId ? 'Edit Garden' : 'New Garden',
+              })}
+            />
+            <Stack.Screen
+              name="GardenEditor"
+              component={GardenEditorScreen}
+              options={{ title: 'Garden Layout' }}
             />
           </Stack.Navigator>
         </NavigationContainer>

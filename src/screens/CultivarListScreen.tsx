@@ -1,10 +1,11 @@
 import React, { useState, useCallback } from 'react';
-import { View, FlatList, StyleSheet, RefreshControl } from 'react-native';
+import { View, FlatList, StyleSheet, RefreshControl, TouchableOpacity, ScrollView } from 'react-native';
 import { Card, Text, Searchbar, IconButton, Chip } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/navigation';
 import { Cultivar } from '../types/Cultivar';
+import { Garden } from '../types/Garden';
 import { StorageService } from '../services/StorageService';
 import { format } from 'date-fns';
 
@@ -13,44 +14,57 @@ type Props = NativeStackScreenProps<RootStackParamList, 'CultivarList'>;
 export default function CultivarListScreen({ navigation }: Props) {
   const [cultivars, setCultivars] = useState<Cultivar[]>([]);
   const [filteredCultivars, setFilteredCultivars] = useState<Cultivar[]>([]);
+  const [gardens, setGardens] = useState<Garden[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
-  // Set header button
+  // Set header buttons
   React.useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <IconButton
-          icon="plus"
-          iconColor="#BFF205"
-          size={20}
-          style={{ 
-            marginRight: 8,
-            borderWidth: 2,
-            borderColor: '#BFF205',
-            borderRadius: 18,
-          }}
-          onPress={() => navigation.navigate('CultivarForm', {})}
-        />
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <IconButton
+            icon="grid"
+            iconColor="#BFF205"
+            size={20}
+            onPress={() => navigation.navigate('GardenList')}
+          />
+          <IconButton
+            icon="plus"
+            iconColor="#BFF205"
+            size={20}
+            style={{ 
+              marginRight: 8,
+              borderWidth: 2,
+              borderColor: '#BFF205',
+              borderRadius: 18,
+            }}
+            onPress={() => navigation.navigate('CultivarForm', {})}
+          />
+        </View>
       ),
     });
   }, [navigation]);
 
-  const loadCultivars = async () => {
-    const data = await StorageService.getCultivars();
-    setCultivars(data);
-    setFilteredCultivars(data);
+  const loadData = async () => {
+    const [cultivarData, gardenData] = await Promise.all([
+      StorageService.getCultivars(),
+      StorageService.getGardens(),
+    ]);
+    setCultivars(cultivarData);
+    setFilteredCultivars(cultivarData);
+    setGardens(gardenData);
   };
 
   useFocusEffect(
     useCallback(() => {
-      loadCultivars();
+      loadData();
     }, [])
   );
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadCultivars();
+    await loadData();
     setRefreshing(false);
   };
 
@@ -118,12 +132,19 @@ export default function CultivarListScreen({ navigation }: Props) {
           </Chip>
         </View>
 
-        {/* Efficiency Score */}
-        {item.yieldCount && item.spaceUsedSqFt && item.spaceUsedSqFt > 0 && (
+        {/* Review Indicators */}
+        {(item.harvestNotes || (item.yieldCount && item.spaceUsedSqFt)) && (
           <View style={styles.infoRow}>
-            <Chip icon="chart-line" style={styles.efficiencyChip}>
-              {(item.yieldCount / item.spaceUsedSqFt).toFixed(1)} {item.yieldUnit || 'fruits'}/sq ft
-            </Chip>
+            {item.harvestNotes && (
+              <Chip icon="note-text" style={styles.reviewChip}>
+                Reviewed
+              </Chip>
+            )}
+            {item.yieldCount && item.spaceUsedSqFt && item.spaceUsedSqFt > 0 && (
+              <Chip icon="chart-line" style={styles.efficiencyChip}>
+                {(item.yieldCount / item.spaceUsedSqFt).toFixed(1)} {item.yieldUnit || 'fruits'}/sq ft
+              </Chip>
+            )}
           </View>
         )}
 
@@ -153,12 +174,75 @@ export default function CultivarListScreen({ navigation }: Props) {
   );
 
   const renderListHeader = () => (
-    <Searchbar
-      placeholder="Search cultivars"
-      onChangeText={handleSearch}
-      value={searchQuery}
-      style={styles.searchbar}
-    />
+    <View>
+      {/* Gardens Section */}
+      {gardens.length > 0 && (
+        <View style={styles.gardensSection}>
+          <View style={styles.gardensSectionHeader}>
+            <Text variant="titleMedium" style={styles.gardensSectionTitle}>
+              Garden Layouts
+            </Text>
+            <TouchableOpacity onPress={() => navigation.navigate('GardenList')}>
+              <Text style={styles.seeAllLink}>See All</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView 
+            horizontal 
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.gardensScroll}
+          >
+            {gardens.map(garden => (
+              <TouchableOpacity
+                key={garden.id}
+                style={styles.gardenCard}
+                onPress={() => navigation.navigate('GardenEditor', { gardenId: garden.id })}
+              >
+                <View style={styles.gardenMiniGrid}>
+                  {Array.from({ length: Math.min(garden.rows, 4) }).map((_, rowIdx) => (
+                    <View key={rowIdx} style={styles.gardenMiniRow}>
+                      {Array.from({ length: Math.min(garden.columns, 4) }).map((_, colIdx) => {
+                        const cell = garden.cells[rowIdx]?.[colIdx];
+                        const hasPlant = cell?.cultivarId;
+                        return (
+                          <View
+                            key={colIdx}
+                            style={[
+                              styles.gardenMiniCell,
+                              { backgroundColor: hasPlant ? '#4ECDC4' : '#E0E0E0' }
+                            ]}
+                          />
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+                <Text variant="bodySmall" style={styles.gardenCardName} numberOfLines={1}>
+                  {garden.name}
+                </Text>
+                <Text variant="labelSmall" style={styles.gardenCardSize}>
+                  {garden.rows}×{garden.columns}
+                </Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity
+              style={styles.addGardenCard}
+              onPress={() => navigation.navigate('GardenSetup', {})}
+            >
+              <IconButton icon="plus" size={24} iconColor="#034001" />
+              <Text variant="bodySmall" style={styles.addGardenText}>New</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Search Bar */}
+      <Searchbar
+        placeholder="Search cultivars"
+        onChangeText={handleSearch}
+        value={searchQuery}
+        style={styles.searchbar}
+      />
+    </View>
   );
 
   const renderEmptyList = () => (
@@ -254,6 +338,10 @@ const styles = StyleSheet.create({
   efficiencyChip: {
     backgroundColor: '#E8F5E9',
   },
+  reviewChip: {
+    backgroundColor: '#FFF3E0',
+    marginRight: 8,
+  },
   notesLight: {
     color: '#ffcccc',
   },
@@ -293,5 +381,77 @@ const styles = StyleSheet.create({
   emptyText: {
     textAlign: 'center',
     color: '#666',
+  },
+  // Gardens section styles
+  gardensSection: {
+    marginHorizontal: 16,
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  gardensSectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  gardensSectionTitle: {
+    color: '#034001',
+    fontWeight: 'bold',
+  },
+  seeAllLink: {
+    color: '#034001',
+    fontWeight: '500',
+  },
+  gardensScroll: {
+    paddingRight: 16,
+  },
+  gardenCard: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 12,
+    marginRight: 12,
+    alignItems: 'center',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    minWidth: 100,
+  },
+  gardenMiniGrid: {
+    marginBottom: 8,
+  },
+  gardenMiniRow: {
+    flexDirection: 'row',
+  },
+  gardenMiniCell: {
+    width: 16,
+    height: 16,
+    margin: 1,
+    borderRadius: 2,
+  },
+  gardenCardName: {
+    fontWeight: '600',
+    color: '#333',
+    textAlign: 'center',
+  },
+  gardenCardSize: {
+    color: '#999',
+    marginTop: 2,
+  },
+  addGardenCard: {
+    backgroundColor: '#E8F5E9',
+    borderRadius: 12,
+    padding: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#034001',
+    borderStyle: 'dashed',
+    minWidth: 80,
+  },
+  addGardenText: {
+    color: '#034001',
+    fontWeight: '500',
   },
 });

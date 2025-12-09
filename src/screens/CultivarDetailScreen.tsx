@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { View, ScrollView, StyleSheet, Alert, TouchableOpacity, FlatList, SafeAreaView, Image, Dimensions } from 'react-native';
-import { Card, Text, Button, Divider, Chip, IconButton, Portal, Modal, List, TextInput, Switch } from 'react-native-paper';
+import { Card, Text, Button, Divider, Chip, IconButton, Portal, Modal, List, TextInput } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/navigation';
-import { Cultivar, YIELD_UNITS, PlantPhoto, PhotoType, PHOTO_TYPES } from '../types/Cultivar';
+import { Cultivar, PlantPhoto, PhotoType, PHOTO_TYPES } from '../types/Cultivar';
 import { StorageService } from '../services/StorageService';
 import { PhotoService } from '../services/PhotoService';
 import { format } from 'date-fns';
@@ -21,15 +21,7 @@ export default function CultivarDetailScreen({ navigation, route }: Props) {
   const [showPlantSelector, setShowPlantSelector] = useState(false);
   const [showBulkHarvestPicker, setShowBulkHarvestPicker] = useState(false);
   const [bulkHarvestDate, setBulkHarvestDate] = useState(new Date());
-  const [showReviewModal, setShowReviewModal] = useState(false);
   
-  // Review form state
-  const [reviewRating, setReviewRating] = useState(0);
-  const [reviewHarvestNotes, setReviewHarvestNotes] = useState('');
-  const [reviewSpaceSqFt, setReviewSpaceSqFt] = useState('');
-  const [reviewYieldCount, setReviewYieldCount] = useState('');
-  const [reviewYieldUnit, setReviewYieldUnit] = useState('fruits');
-  const [reviewDoNotGrow, setReviewDoNotGrow] = useState(false);
 
   // Photo state
   const [showPhotoModal, setShowPhotoModal] = useState(false);
@@ -88,32 +80,6 @@ export default function CultivarDetailScreen({ navigation, route }: Props) {
     );
   };
 
-  const openReviewModal = () => {
-    if (cultivar) {
-      setReviewRating(cultivar.rating || 0);
-      setReviewHarvestNotes(cultivar.harvestNotes || '');
-      setReviewSpaceSqFt(cultivar.spaceUsedSqFt?.toString() || '');
-      setReviewYieldCount(cultivar.yieldCount?.toString() || '');
-      setReviewYieldUnit(cultivar.yieldUnit || 'fruits');
-      setReviewDoNotGrow(cultivar.doNotGrowAgain || false);
-    }
-    setShowReviewModal(true);
-  };
-
-  const saveReview = async () => {
-    await StorageService.updateCultivar(cultivarId, {
-      rating: reviewRating || undefined,
-      harvestNotes: reviewHarvestNotes.trim() || undefined,
-      spaceUsedSqFt: reviewSpaceSqFt ? parseFloat(reviewSpaceSqFt) : undefined,
-      yieldCount: reviewYieldCount ? parseFloat(reviewYieldCount) : undefined,
-      yieldUnit: reviewYieldUnit,
-      doNotGrowAgain: reviewDoNotGrow,
-    });
-
-    setShowReviewModal(false);
-    await loadCultivar();
-    Alert.alert('Saved', 'Harvest review saved!');
-  };
 
   const calculateEfficiency = () => {
     if (!cultivar?.yieldCount || !cultivar?.spaceUsedSqFt || cultivar.spaceUsedSqFt === 0) {
@@ -122,22 +88,17 @@ export default function CultivarDetailScreen({ navigation, route }: Props) {
     return (cultivar.yieldCount / cultivar.spaceUsedSqFt).toFixed(2);
   };
 
-  const renderStars = (rating: number, interactive: boolean = false) => {
+  const renderStars = (rating: number) => {
     return (
       <View style={styles.starsContainer}>
         {[1, 2, 3, 4, 5].map((star) => (
-          <TouchableOpacity
+          <IconButton
             key={star}
-            onPress={() => interactive && setReviewRating(star)}
-            disabled={!interactive}
-          >
-            <IconButton
-              icon={star <= rating ? 'star' : 'star-outline'}
-              size={interactive ? 32 : 20}
-              iconColor={star <= rating ? '#FFD700' : '#ccc'}
-              style={{ margin: 0 }}
-            />
-          </TouchableOpacity>
+            icon={star <= rating ? 'star' : 'star-outline'}
+            size={20}
+            iconColor={star <= rating ? '#FFD700' : '#ccc'}
+            style={{ margin: 0 }}
+          />
         ))}
       </View>
     );
@@ -469,7 +430,7 @@ export default function CultivarDetailScreen({ navigation, route }: Props) {
                 icon="pencil"
                 size={20}
                 iconColor="#034001"
-                onPress={openReviewModal}
+                onPress={() => navigation.navigate('HarvestReview', { cultivarId })}
               />
             </View>
 
@@ -525,7 +486,7 @@ export default function CultivarDetailScreen({ navigation, route }: Props) {
 
             <Button
               mode="outlined"
-              onPress={openReviewModal}
+              onPress={() => navigation.navigate('HarvestReview', { cultivarId })}
               style={styles.reviewButton}
               icon="clipboard-text"
               textColor="#034001"
@@ -650,130 +611,6 @@ export default function CultivarDetailScreen({ navigation, route }: Props) {
           >
             Cancel
           </Button>
-        </Modal>
-
-        {/* Harvest Review Modal */}
-        <Modal
-          visible={showReviewModal}
-          onDismiss={() => setShowReviewModal(false)}
-          contentContainerStyle={styles.reviewModalContainer}
-        >
-          <ScrollView 
-            showsVerticalScrollIndicator={true}
-            keyboardShouldPersistTaps="handled"
-            nestedScrollEnabled={true}
-          >
-            <Text variant="titleLarge" style={styles.modalTitle}>
-              Harvest Review
-            </Text>
-            <Text variant="bodyMedium" style={styles.modalSubtitle}>
-              Rate and review this cultivar for future reference
-            </Text>
-            <Divider style={styles.modalDivider} />
-
-            {/* Star Rating */}
-            <View style={styles.reviewSection}>
-              <Text variant="titleSmall" style={styles.reviewSectionTitle}>
-                Overall Rating
-              </Text>
-              {renderStars(reviewRating, true)}
-            </View>
-
-            {/* Harvest Notes */}
-            <View style={styles.reviewSection}>
-              <Text variant="titleSmall" style={styles.reviewSectionTitle}>
-                Harvest Notes
-              </Text>
-              <TextInput
-                value={reviewHarvestNotes}
-                onChangeText={setReviewHarvestNotes}
-                style={styles.harvestNotesInput}
-                mode="outlined"
-                multiline
-                numberOfLines={4}
-                placeholder="How did it taste? Quality? Would you grow it again? Any tips for next year?"
-              />
-            </View>
-
-            {/* Yield Section */}
-            <View style={styles.reviewSection}>
-              <Text variant="titleSmall" style={styles.reviewSectionTitle}>
-                Yield & Space
-              </Text>
-              <View style={styles.yieldInputRow}>
-                <TextInput
-                  label="Yield Amount"
-                  value={reviewYieldCount}
-                  onChangeText={setReviewYieldCount}
-                  keyboardType="numeric"
-                  style={styles.yieldInput}
-                  mode="outlined"
-                />
-                <View style={styles.unitSelector}>
-                  <Text variant="bodySmall" style={styles.unitLabel}>Unit:</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    {YIELD_UNITS.map(unit => (
-                      <Chip
-                        key={unit}
-                        selected={reviewYieldUnit === unit}
-                        onPress={() => setReviewYieldUnit(unit)}
-                        style={[
-                          styles.unitChip,
-                          reviewYieldUnit === unit && styles.selectedUnitChip
-                        ]}
-                        textStyle={reviewYieldUnit === unit ? styles.selectedChipText : undefined}
-                      >
-                        {unit}
-                      </Chip>
-                    ))}
-                  </ScrollView>
-                </View>
-              </View>
-              <TextInput
-                label="Space Used (sq ft)"
-                value={reviewSpaceSqFt}
-                onChangeText={setReviewSpaceSqFt}
-                keyboardType="numeric"
-                style={styles.spaceInput}
-                mode="outlined"
-              />
-            </View>
-
-            {/* Do Not Grow Again */}
-            <View style={styles.reviewSection}>
-              <View style={styles.doNotGrowToggle}>
-                <View style={styles.doNotGrowLabelContainer}>
-                  <IconButton icon="cancel" size={20} iconColor="#F21905" style={{ margin: 0 }} />
-                  <Text variant="titleSmall" style={styles.doNotGrowLabel}>
-                    Do Not Grow Again
-                  </Text>
-                </View>
-                <Switch
-                  value={reviewDoNotGrow}
-                  onValueChange={setReviewDoNotGrow}
-                  color="#F21905"
-                />
-              </View>
-            </View>
-
-            <View style={styles.reviewModalButtons}>
-              <Button
-                mode="contained"
-                onPress={saveReview}
-                style={styles.saveReviewButton}
-                buttonColor="#034001"
-              >
-                Save Review
-              </Button>
-              <Button
-                mode="outlined"
-                onPress={() => setShowReviewModal(false)}
-                style={styles.cancelReviewButton}
-              >
-                Cancel
-              </Button>
-            </View>
-          </ScrollView>
         </Modal>
 
         {/* Add Photo Modal */}

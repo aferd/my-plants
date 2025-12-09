@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Cultivar, Plant } from '../types/Cultivar';
+import { Garden, GardenCell } from '../types/Garden';
 
 const STORAGE_KEY = '@my_plants_cultivars';
+const GARDENS_STORAGE_KEY = '@my_plants_gardens';
 
 export class StorageService {
   static async getCultivars(): Promise<Cultivar[]> {
@@ -226,6 +228,126 @@ export class StorageService {
 
     cultivars[cultivarIndex].updatedAt = new Date();
     await this.saveCultivars(cultivars);
+    return true;
+  }
+
+  // Garden operations
+  static async getGardens(): Promise<Garden[]> {
+    try {
+      const data = await AsyncStorage.getItem(GARDENS_STORAGE_KEY);
+      if (data) {
+        const parsed = JSON.parse(data);
+        return parsed.map((garden: any) => {
+          // Ensure cells are properly initialized (not null)
+          const cells = garden.cells || [];
+          for (let r = 0; r < garden.rows; r++) {
+            if (!cells[r]) cells[r] = [];
+            for (let c = 0; c < garden.columns; c++) {
+              if (!cells[r][c]) cells[r][c] = {};
+            }
+          }
+          return {
+            ...garden,
+            cells,
+            createdAt: new Date(garden.createdAt),
+            updatedAt: new Date(garden.updatedAt),
+          };
+        });
+      }
+      return [];
+    } catch (error) {
+      console.error('Error loading gardens:', error);
+      return [];
+    }
+  }
+
+  static async saveGardens(gardens: Garden[]): Promise<void> {
+    try {
+      await AsyncStorage.setItem(GARDENS_STORAGE_KEY, JSON.stringify(gardens));
+    } catch (error) {
+      console.error('Error saving gardens:', error);
+      throw error;
+    }
+  }
+
+  static async addGarden(garden: Omit<Garden, 'id' | 'createdAt' | 'updatedAt'>): Promise<Garden> {
+    const gardens = await this.getGardens();
+    const newGarden: Garden = {
+      ...garden,
+      id: Date.now().toString(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    gardens.push(newGarden);
+    await this.saveGardens(gardens);
+    return newGarden;
+  }
+
+  static async getGardenById(id: string): Promise<Garden | null> {
+    const gardens = await this.getGardens();
+    return gardens.find(g => g.id === id) || null;
+  }
+
+  static async updateGarden(id: string, updates: Partial<Garden>): Promise<Garden | null> {
+    const gardens = await this.getGardens();
+    const index = gardens.findIndex(g => g.id === id);
+    
+    if (index === -1) {
+      return null;
+    }
+
+    gardens[index] = {
+      ...gardens[index],
+      ...updates,
+      id,
+      updatedAt: new Date(),
+    };
+
+    await this.saveGardens(gardens);
+    return gardens[index];
+  }
+
+  static async deleteGarden(id: string): Promise<boolean> {
+    const gardens = await this.getGardens();
+    const filtered = gardens.filter(g => g.id !== id);
+    
+    if (filtered.length === gardens.length) {
+      return false;
+    }
+
+    await this.saveGardens(filtered);
+    return true;
+  }
+
+  static async assignCultivarToCell(
+    gardenId: string,
+    row: number,
+    col: number,
+    cultivarId: string,
+    cultivarName: string
+  ): Promise<boolean> {
+    const garden = await this.getGardenById(gardenId);
+    if (!garden) return false;
+
+    // Ensure row exists
+    if (!garden.cells[row]) {
+      garden.cells[row] = [];
+    }
+    garden.cells[row][col] = { cultivarId, cultivarName };
+    await this.updateGarden(gardenId, { cells: garden.cells });
+    return true;
+  }
+
+  static async clearCell(gardenId: string, row: number, col: number): Promise<boolean> {
+    const garden = await this.getGardenById(gardenId);
+    if (!garden) return false;
+
+    // Ensure row exists
+    if (!garden.cells[row]) {
+      garden.cells[row] = [];
+    }
+    garden.cells[row][col] = {};
+    await this.updateGarden(gardenId, { cells: garden.cells });
     return true;
   }
 }
